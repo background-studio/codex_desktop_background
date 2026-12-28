@@ -33,6 +33,21 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const APP_ACTIVATION_RETRY_INTERVAL: Duration = Duration::from_millis(750);
 const APP_ACTIVATION_TIMEOUT: Duration = Duration::from_secs(15);
 const DEBUG_SESSION_START_TIMEOUT: Duration = Duration::from_secs(45);
+// Shared with real-PowerShell manifest selection tests.
+const SELECT_PRIMARY_APPLICATION_SCRIPT: &str = r#"
+$matchingApps = @($manifest.Package.Applications.Application | Where-Object {
+  "$($_.Executable)".Replace('/', '\') -ieq 'app\ChatGPT.exe'
+})
+$apps = @($matchingApps | Where-Object {
+  $appListEntry = if ($_.VisualElements) { "$($_.VisualElements.AppListEntry)" } else { '' }
+  $parameters = "$($_.Parameters)"
+  ($appListEntry -ine 'none') -and [string]::IsNullOrWhiteSpace($parameters)
+})
+if ($apps.Count -gt 1) {
+  $apps = @($apps | Where-Object { "$($_.Id)" -ieq 'App' })
+}
+"#;
+
 const DISCOVER_SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop'
 $packages = @(Get-AppxPackage -Name 'OpenAI.Codex' | Sort-Object Version -Descending)
@@ -41,9 +56,7 @@ foreach ($package in $packages) {
   $exe = Join-Path "$($package.InstallLocation)" 'app\ChatGPT.exe'
   if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { continue }
   $manifest = Get-AppxPackageManifest -Package $package
-  $apps = @($manifest.Package.Applications.Application | Where-Object {
-    "$($_.Executable)".Replace('/', '\') -ieq 'app\ChatGPT.exe'
-  })
+  #__SELECT_PRIMARY_APPLICATION__
   if ($apps.Count -ne 1) { continue }
   $id = "$($apps[0].Id)"
   $family = "$($package.PackageFamilyName)"
@@ -180,7 +193,11 @@ fn normalized_path(path: &str) -> String {
 }
 
 fn discover_codex() -> Result<CodexInstall, String> {
-    let raw = run_powershell(DISCOVER_SCRIPT, Duration::from_secs(30))?;
+    let script = DISCOVER_SCRIPT.replace(
+        "  #__SELECT_PRIMARY_APPLICATION__",
+        SELECT_PRIMARY_APPLICATION_SCRIPT,
+    );
+    let raw = run_powershell(&script, Duration::from_secs(30))?;
     let install: CodexInstall =
         serde_json::from_str(&raw).map_err(|error| format!("Codex 安装信息无效：{error}"))?;
     let root = format!(
@@ -1252,6 +1269,87 @@ function Stop-Process { throw (New-Object System.ComponentModel.Win32Exception -
         assert!(valid_identity("OpenAI.Codex_8wekyb3d8bbwe!App"));
         assert!(!valid_identity("OpenAI.Codex!App;Start-Process"));
         assert_eq!(powershell_quote("a'b"), "'a''b'");
+    }
+
+    fn select_primary_application_ids(manifest_xml: &str) -> Result<Vec<String>, String> {
+        let script = format!(
+            r#"
+[xml]$manifest = {}
+{SELECT_PRIMARY_APPLICATION_SCRIPT}
+@($apps | ForEach-Object {{ "$($_.Id)" }}) | ConvertTo-Json -Compress
+"#,
+            powershell_quote(manifest_xml)
+        );
+        let raw = run_powershell(&script, Duration::from_secs(15))?;
+        if raw.is_empty() {
+            return Ok(Vec::new());
+        }
+        let value: Value = serde_json::from_str(&raw).map_err(|error| error.to_string())?;
+        Ok(match value {
+            Value::Array(items) => items
+                .into_iter()
+                .filter_map(|item| item.as_str().map(str::to_string))
+                .collect(),
+            Value::String(item) => vec![item],
+            _ => Vec::new(),
+        })
+    }
+
+    #[test]
+    fn selects_primary_app_when_manifest_has_auxiliary_skydive_entry() {
+        let manifest = r#"<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10">
+  <Applications>
+    <Application Id="App" Executable="app/ChatGPT.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="ChatGPT" />
+    </Application>
+    <Application Id="Skydive" Executable="app/ChatGPT.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="--open-skydive">
+      <uap:VisualElements DisplayName="Skydive" AppListEntry="none" />
+    </Application>
+    <Application Id="CodexChromeNativeHost" Executable="app\resources\extension-host.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Host" AppListEntry="none" />
+    </Application>
+  </Applications>
+</Package>"#;
+        assert_eq!(
+            select_primary_application_ids(manifest).unwrap(),
+            vec!["App".to_string()]
+        );
+    }
+
+    #[test]
+    fn rejects_manifest_with_only_hidden_or_ambiguous_entries() {
+        let only_hidden = r#"<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10">
+  <Applications>
+    <Application Id="Skydive" Executable="app/ChatGPT.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="--open-skydive">
+      <uap:VisualElements DisplayName="Skydive" AppListEntry="none" />
+    </Application>
+  </Applications>
+</Package>"#;
+        assert!(select_primary_application_ids(only_hidden)
+            .unwrap()
+            .is_empty());
+
+        let ambiguous = r#"<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10">
+  <Applications>
+    <Application Id="PrimaryA" Executable="app/ChatGPT.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="A" />
+    </Application>
+    <Application Id="PrimaryB" Executable="app/ChatGPT.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="B" />
+    </Application>
+  </Applications>
+</Package>"#;
+        assert!(select_primary_application_ids(ambiguous)
+            .unwrap()
+            .is_empty());
     }
 
     #[test]

@@ -83,9 +83,16 @@ html.codex-background-home.codex-background-home-disabled,
 html.codex-background-task.codex-background-task-disabled { --cbg-route-intensity: 0; }
 
 /* 26.924 起左栏 aside 同时装着图标导航栏和 .sidebar-navigation 面板：原生图标栏透明，
-   只有面板铺约 65% 深灰。侧栏透明度只给面板打底，不把图标栏一起染色。 */
+   只有面板铺约 65% 深灰。侧栏透明度只给面板打底，不把图标栏一起染色。
+   26.1218 起整个应用外壳迁到 [data-app-shell-frame="true"]（原生铺 50% 暗色线性渐变），
+   左侧栏改为 #app-shell-sidebar。清掉外框渐变，由侧栏单独按 --cbg-sidebar-opacity 打底。 */
+html.codex-background-active [data-app-shell-frame="true"] {
+  background-color: transparent !important;
+  background-image: none !important;
+}
 html.codex-background-active aside.app-shell-left-panel:not(:has(.sidebar-navigation)),
 html.codex-background-active aside.app-shell-left-panel .sidebar-navigation,
+html.codex-background-active #app-shell-sidebar,
 html.codex-background-active div[class~="fixed"][class~="left-0"][class~="z-[42]"][class*="top-(--height-toolbar-sm)"] > aside[class*="bg-token-main-surface-primary"] {
   background: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-sidebar-opacity) * 100%), transparent) !important;
   backdrop-filter: none !important;
@@ -93,8 +100,18 @@ html.codex-background-active div[class~="fixed"][class~="left-0"][class~="z-[42]
 }
 /* 26.924 起侧栏面板和主区外面包了一层圆角卡片 _PageSurface_*：自身透明，只画 0.5px
    高光描边和投影，界面透明后会在整块内容外留下一圈孤立边框。
-   不能写成 [class*="PageSurface"]，否则会连外层 _PageSurfaceLayout_* 一起命中。 */
+   不能写成 [class*="PageSurface"]，否则会连外层 _PageSurfaceLayout_* 一起命中。
+   26.1218 起主区背后新增 [data-app-shell-surface-backing="true"]，通过 ::before 铺满
+   不透明深色底，必须一并清掉。 */
 html.codex-background-active [class*="_PageSurface_"] {
+  box-shadow: none !important;
+}
+html.codex-background-active [data-app-shell-surface-backing="true"],
+html.codex-background-active [data-app-shell-surface-backing="true"]::before,
+html.codex-background-active [data-app-shell-surface-backing="true"]::after {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
   box-shadow: none !important;
 }
 
@@ -104,15 +121,17 @@ html.codex-background-active [class*="_PageSurface_"] {
    / border-token-border 收成 bg-surface、from-surface、border-default。
    旧全局类、模块局部类与新旧 token 并存，避免再因 Codex 更新整页变实底。 */
 html.codex-background-active aside.app-shell-left-panel nav,
+html.codex-background-active #app-shell-sidebar nav,
 html.codex-background-active div[class~="fixed"][class~="left-0"][class~="z-[42]"][class*="top-(--height-toolbar-sm)"] > aside[class*="bg-token-main-surface-primary"] nav,
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) > :is(header.app-header-tint, header[class*="Header"]),
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) :is(.app-shell-main-content-top-fade, [class*="MainContentTopFade"]) {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) > :is(header.app-header-tint, header[class*="Header"]),
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(.app-shell-main-content-top-fade, [class*="MainContentTopFade"], [data-app-shell-fade="true"]) {
   background: transparent !important;
+  background-image: none !important;
 }
 
 /* Codex 桌面端 body 默认 pointer-events:none，侧栏会自己开回 auto。
    主区与 portal 弹层需要显式接回点击；只恢复交互，不改透明底。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]),
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]),
 html.codex-background-active body > [role="dialog"],
 html.codex-background-active body > .codex-dialog {
   pointer-events: auto !important;
@@ -127,75 +146,111 @@ html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"
   box-shadow: none !important;
 }
 
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) {
+/* 26.1218+ 主区不再嵌套 MainContentViewport，而是直接由 main[data-app-shell-main-surface]
+   承载主内容实底，因此由它单层应用内容区不透明度。
+   右侧分栏（aside[data-app-shell-focus-area="right-panel"]）打开时，main 改为透明，
+   改由顶栏 titlebar、左栏 [data-app-shell-main-pane="true"] 和右栏各自单层打底，
+   避免右栏/终端在非 0 透明度下与 main 双层叠加变暗。 */
+html.codex-background-active main[data-app-shell-main-surface] {
+  background: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-surface-opacity) * 100%), transparent) !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+html.codex-background-active main[data-app-shell-main-surface]:has([data-app-shell-active-page="true"] > aside[data-app-shell-focus-area="right-panel"]) {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+html.codex-background-active [data-app-shell-page-surface="true"]:has(main[data-app-shell-main-surface] [data-app-shell-active-page="true"] > aside[data-app-shell-focus-area="right-panel"]) header[data-app-shell-titlebar="true"],
+html.codex-background-active main[data-app-shell-main-surface]:has([data-app-shell-active-page="true"] > aside[data-app-shell-focus-area="right-panel"]) [data-app-shell-main-pane="true"] {
+  background: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-surface-opacity) * 100%), transparent) !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) {
   background: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-surface-opacity) * 100%), transparent) !important;
   backdrop-filter: none !important;
 }
 
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) [role="main"],
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) :is(.app-shell-main-content-frame, [class*="MainContentFrame"]),
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) [class~="bg-token-main-surface-primary"][class~="h-full"][class~="w-full"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [role="main"],
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(.app-shell-main-content-frame, [class*="MainContentFrame"]),
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class~="bg-token-main-surface-primary"][class~="h-full"][class~="w-full"] {
   background: transparent !important;
 }
 /* 新版 list/detail（拉取请求、站点、已安排、插件）不再用 [role=main]，
    而用 token surface 铺满。26.810+ 改成 bg-surface / electron:bg-surface。
    整页壳统一清掉，卡片/横幅再按菜单透明度单独打底。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) :is(div, section, aside):is([class~="bg-token-main-surface-primary"], [class~="bg-surface"], [class~="electron:bg-surface"]) {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(div, section, aside, main):is([class~="bg-token-main-surface-primary"], [class~="bg-surface"], [class~="electron:bg-surface"]) {
   background: transparent !important;
   background-color: transparent !important;
   box-shadow: none !important;
 }
 /* 设置页等内容会在 viewport 内再嵌一层 div.main-surface（原生实底 #181818），
    外层 main 透明后仍会被这层挡住全局背景。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) div:is(.main-surface, [class*="MainContentSurface"]) {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) div:is(.main-surface, [class*="MainContentSurface"]) {
   background: transparent !important;
   backdrop-filter: none !important;
 }
 /* 设置页分组卡片（rounded-2xl + border）原生约 #232323 实底。
    新版设置页不再嵌套 div.main-surface，卡片直接挂在 viewport 下。
    26.810+ 描边从 border-token-border 换成 border-default。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) [class~="overflow-hidden"][class~="rounded-2xl"][class~="border"]:is([class*="border-token-border"], [class~="border-default"]),
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) div:is(.main-surface, [class*="MainContentSurface"]) [class~="overflow-hidden"][class~="rounded-2xl"][class~="border"]:is([class*="border-token-border"], [class~="border-default"]) {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) [class~="overflow-hidden"][class~="rounded-2xl"][class~="border"]:is([class*="border-token-border"], [class~="border-default"]),
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) div:is(.main-surface, [class*="MainContentSurface"]) [class~="overflow-hidden"][class~="rounded-2xl"][class~="border"]:is([class*="border-token-border"], [class~="border-default"]),
+html.codex-background-active main[data-app-shell-main-surface] [class~="overflow-hidden"][class~="rounded-2xl"][class~="border"]:is([class*="border-token-border"], [class~="border-default"]) {
   background-color: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-menu-opacity) * 100%), transparent) !important;
   backdrop-filter: none !important;
 }
-/* 设置页提示横幅（例如个性化页“并非所有模型都支持…”），含警告色叠加层。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) aside[class~="rounded-2xl"]:is([class*="bg-token-main-surface-primary"], [class~="bg-surface"]),
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) div:is(.main-surface, [class*="MainContentSurface"]) aside[class~="rounded-2xl"]:is([class*="bg-token-main-surface-primary"], [class~="bg-surface"]) {
+/* 设置页/插件页提示横幅（例如个性化页“并非所有模型都支持…”、插件页浏览器扩展横幅），含警告色叠加层。 */
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) aside[class~="rounded-2xl"]:is([class*="bg-token-main-surface-primary"], [class~="bg-surface"]),
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) div:is(.main-surface, [class*="MainContentSurface"]) aside[class~="rounded-2xl"]:is([class*="bg-token-main-surface-primary"], [class~="bg-surface"]),
+html.codex-background-active main[data-app-shell-main-surface] aside:is([class~="rounded-2xl"], [class~="rounded-3xl"]):is([class*="bg-token-main-surface-primary"], [class~="bg-surface"]),
+html.codex-background-active main[data-app-shell-main-surface] aside[role="status"][class*="surface-"] {
   background-color: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-menu-opacity) * 100%), transparent) !important;
   backdrop-filter: none !important;
   box-shadow: none !important;
 }
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) aside[class~="rounded-2xl"]:is([class*="bg-token-main-surface-primary"], [class~="bg-surface"]) [class*="bg-token-input-validation-warning-background"],
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) div:is(.main-surface, [class*="MainContentSurface"]) aside[class~="rounded-2xl"]:is([class*="bg-token-main-surface-primary"], [class~="bg-surface"]) [class*="bg-token-input-validation-warning-background"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) aside[class~="rounded-2xl"]:is([class*="bg-token-main-surface-primary"], [class~="bg-surface"]) [class*="bg-token-input-validation-warning-background"],
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) div:is(.main-surface, [class*="MainContentSurface"]) aside[class~="rounded-2xl"]:is([class*="bg-token-main-surface-primary"], [class~="bg-surface"]) [class*="bg-token-input-validation-warning-background"] {
   background-color: transparent !important;
 }
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) [class~="h-full"][class~="min-h-0"][class~="flex-col"]:is([class*="bg-token-main-surface-primary"], [class~="bg-surface"], [class~="electron:bg-surface"]) {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) [class~="h-full"][class~="min-h-0"][class~="flex-col"]:is([class*="bg-token-main-surface-primary"], [class~="bg-surface"], [class~="electron:bg-surface"]) {
   background-color: transparent !important;
   box-shadow: none !important;
 }
 
 /* 新版 Composer：
-   - 任务页实底常在 [data-composer-surface-variant] / ComposerLayoutRoot
-   - 首页实底挪到了子层 ComposerLayoutBody（仍带 data-composer-layout）
-   旧版仍是 .composer-surface-chrome。三者都跟随输入框不透明度。 */
+   - 26.1218 中真正的圆角卡片层带 ComposerSurface-*（对话页/dot 在 Root，首页在 Body）；
+     只给单层卡片打底，并把内部嵌套的 body/layout/input 壳清透明，防止 composerOpacity > 0 时
+     三层叠加出现横向色带。
+   - 首页输入框上方新增 [data-composer-utility-rail]（bg-background-composer-action-bar）。
+   旧版仍是 .composer-surface-chrome。统一跟随输入框不透明度。 */
 html.codex-background-active .composer-surface-chrome,
-html.codex-background-active [data-composer-surface-variant],
-html.codex-background-active [data-composer-surface-variant] [data-composer-layout],
-html.codex-background-active [class*="ComposerLayoutBody"],
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) div.no-drag:has(> input[type="text"]),
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) div.no-drag:has(> textarea),
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) [class*="bg-token-input-background"] {
+html.codex-background-active [data-composer-surface-variant]:not(:has([class*="ComposerSurface-"])),
+html.codex-background-active [data-composer-surface-variant] [class*="ComposerSurface-"],
+html.codex-background-active [data-composer-utility-rail],
+html.codex-background-active [class~="bg-background-composer-action-bar"],
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) div.no-drag:has(> input[type="text"]),
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) div.no-drag:has(> textarea),
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="bg-token-input-background"] {
   background: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-composer-opacity) * 100%), transparent) !important;
   backdrop-filter: none !important;
   box-shadow: none !important;
   border-color: transparent !important;
 }
+html.codex-background-active [data-composer-surface-variant]:has([class*="ComposerSurface-"]),
+html.codex-background-active [data-composer-surface-variant] :is([data-composer-body], [data-composer-layout], [data-composer-input], [class*="ComposerLayoutBody"], [class*="ComposerLayoutInput"]):not([class*="ComposerSurface-"]),
+html.codex-background-active [class*="ComposerSurface-"] :is([data-composer-body], [data-composer-layout], [data-composer-input], [class*="ComposerLayoutBody"], [class*="ComposerLayoutInput"]) {
+  background: transparent !important;
+  background-color: transparent !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
 /* 底部「N 个文件已更改」胶囊：透明度为 0 时 1px border + overflow 裁剪会留下黑边 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) div.rounded-3xl:has(> [class*="bg-token-input-background"][class*="rounded-3xl"]) {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) div.rounded-3xl:has(> [class*="bg-token-input-background"][class*="rounded-3xl"]) {
   overflow: visible !important;
 }
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) div[class*="rounded-3xl"][class*="border-token-border"][class*="bg-token-input-background"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) div[class*="rounded-3xl"][class*="border-token-border"][class*="bg-token-input-background"] {
   border-width: 0 !important;
   border-color: transparent !important;
   box-shadow: none !important;
@@ -203,14 +258,14 @@ html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"
 /* 任务时间线工具小图标：原生 svg/img 带 main-surface 实底 #181818。
    「已使用 xxx」汇总行是 button.activity-header；单独展开的 MCP 行（如 Zhi）是
    div.group/activity-header，必须一起清，否则只修了汇总行、MCP 仍留小黑框。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) [class*="activity-header"] :is(svg, img):is([class~="bg-token-main-surface-primary"], [class~="bg-surface"]) {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="activity-header"] :is(svg, img):is([class~="bg-token-main-surface-primary"], [class~="bg-surface"]) {
   background: transparent !important;
   background-color: transparent !important;
 }
 /* 「已编辑 N 个文件」左侧圆角图标底：bg-token-bg-secondary 约 92% 黑，
    表面透明后会变成明显小黑块。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) [class*="turn-diff-header"] [class*="bg-token-bg-secondary"],
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) [class*="activity-header"] [class*="bg-token-bg-secondary"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="turn-diff-header"] [class*="bg-token-bg-secondary"],
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="activity-header"] [class*="bg-token-bg-secondary"] {
   background: transparent !important;
   background-color: transparent !important;
 }
@@ -218,31 +273,34 @@ html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"
    右侧「产出/来源」是精确 token bg-surface-elevated-secondary（没有 /50）。
    禁止 [class*="bg-surface-elevated-secondary"]：会误伤搜索框
    electron:dark:bg-surface-elevated-secondary（那层跟 composer 透明度）。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) :is([class~="bg-surface-elevated-secondary"], [class~="bg-surface-elevated-secondary/50"]) {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is([class~="bg-surface-elevated-secondary"], [class~="bg-surface-elevated-secondary/50"]) {
   background-color: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-menu-opacity) * 100%), transparent) !important;
   box-shadow: none !important;
 }
 /* 「产出/来源」外壳打底后，内部同 token 页签不要再叠一层。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) :is([class~="bg-surface-elevated-secondary"], [class~="bg-surface-elevated-secondary/50"]) :is([class~="bg-surface-elevated-secondary"], [class~="bg-surface-elevated-secondary/50"]),
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) :is([class~="bg-surface-elevated-secondary"], [class~="bg-surface-elevated-secondary/50"]) :is([class~="bg-surface-elevated-secondary"], [class~="bg-surface-elevated-secondary/50"])::before {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is([class~="bg-surface-elevated-secondary"], [class~="bg-surface-elevated-secondary/50"]) :is([class~="bg-surface-elevated-secondary"], [class~="bg-surface-elevated-secondary/50"]),
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is([class~="bg-surface-elevated-secondary"], [class~="bg-surface-elevated-secondary/50"]) :is([class~="bg-surface-elevated-secondary"], [class~="bg-surface-elevated-secondary/50"])::before,
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [data-summary-panel-variant] header,
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [data-summary-panel-variant] header::before {
   background-color: transparent !important;
   background-image: none !important;
   box-shadow: none !important;
 }
 /* 旧版右侧 aside 已经按菜单透明度打过一层，里面的 elevated 卡片清透明。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) aside[class*="z-[41]"] :is([class~="bg-surface-elevated-secondary"], [class~="bg-surface-elevated-secondary/50"]) {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) aside[class*="z-[41]"] :is([class~="bg-surface-elevated-secondary"], [class~="bg-surface-elevated-secondary/50"]) {
   background-color: transparent !important;
   background-image: none !important;
   box-shadow: none !important;
 }
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) [class*="turn-diff"] [class~="bg-surface/70"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="turn-diff"] [class~="bg-surface/70"] {
   background: transparent !important;
   background-color: transparent !important;
 }
 /* Codex 26.915 的 Pull Request 右栏把实际面板移到 aside 的内部节点，
    使用 app-shell-panel-background 变量而不再带 main-surface token。
    aside 本身透明后，这个子面板仍会铺满 #181818。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) aside[class~="z-[41]"] div[class~="bg-[var(--app-shell-panel-background,var(--color-surface))]"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(aside[class~="z-[41]"], [data-app-shell-tabs="true"]) div[class~="bg-[var(--app-shell-panel-background,var(--color-surface))]"],
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [data-app-shell-tabs="true"] [data-new-tab-scroll-root="true"] {
   background: transparent !important;
   background-color: transparent !important;
   backdrop-filter: none !important;
@@ -250,7 +308,7 @@ html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"
 }
 /* 文件页右栏的 D: 路径/标签导航仍直接使用 bg-surface，右栏外壳透明后
    它会单独留下整条 #181818 横带；仅限审查侧栏中的导航。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) aside[class*="z-[41]"] nav[class~="bg-surface"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(aside[class*="z-[41]"], [data-app-shell-tabs="true"]) nav[class~="bg-surface"] {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
@@ -258,7 +316,7 @@ html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"
 }
 /* 对话代码块的 sticky 标题在新版改为 CSS Module _StickyActionBar_*，
    它不再带旧的 bg-token-main-surface-primary，透明度为 0 时会留下黑色横条。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) [class*="StickyActionBar"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="StickyActionBar"] {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
@@ -267,40 +325,85 @@ html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"
 }
 /* 新版文件变更行的图标壳改名为 bg-surface-secondary/92；保留图标和交互，
    只清掉覆盖背景图的小黑块。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) [class*="turn-diff"] [class~="bg-surface-secondary/92"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="turn-diff"] [class~="bg-surface-secondary/92"] {
   background: transparent !important;
   background-color: transparent !important;
   box-shadow: none !important;
 }
 /* 插件目录的应用图标外壳使用 bg-surface + shadow-lg。只在插件搜索页范围内
    处理带图标内容的 size-9 外壳，避免影响设置页和普通按钮。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]):has(:is(#plugins-page-search, #plugins-store-page-search)) span[class~="bg-surface"][class~="size-9"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]):has(:is(#plugins-page-search, #plugins-store-page-search)) span[class~="bg-surface"][class~="size-9"] {
   background: transparent !important;
   background-color: transparent !important;
   box-shadow: none !important;
 }
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]):has(:is(#plugins-page-search, #plugins-store-page-search)) div.no-drag:has(> input:is(#plugins-page-search, #plugins-store-page-search)) {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]):has(:is(#plugins-page-search, #plugins-store-page-search)) div.no-drag:has(> input:is(#plugins-page-search, #plugins-store-page-search)) {
   backdrop-filter: none !important;
   box-shadow: none !important;
 }
-/* 26.924 资料库、插件目录的 sticky 顶栏 _shell_* 自身透明，用 ::before 铺满 #181818
+/* 26.924 资料库、插件目录的 sticky 顶栏 _shell_*（26.1218 改名为 shell-*，挂在
+   [data-app-shell-inline-page-header="true"] 内）自身透明，用 ::before 铺满 #181818
    遮住下面滚动的卡片；主区透明后它就是页首一整条黑块。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) [class*="_shell_"]::before {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="_shell_"]::before,
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [data-app-shell-inline-page-header="true"] [data-sticky="true"]::before,
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="shell-"][data-sticky="true"]::before {
   background: transparent !important;
   background-color: transparent !important;
+  background-image: none !important;
 }
-/* 资料库文件卡片是 bg-surface-elevated（约 96% #363636）+ shadow-card，
-   缩略图区再垫一层 bg-surface-tertiary。卡片跟随菜单透明度，保留文件预览本身。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) [class~="bg-surface-elevated"][class~="shadow-card"] {
+/* 26.1218 对话页底部输入框外层 footer-* / shiftWithTranscript-* 通过 ::before 画顶部渐变、
+   ::after 铺底色块（约 114px 高），清掉它们避免对话区下方出现黑带。 */
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="shiftWithTranscript-"]::before,
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="shiftWithTranscript-"]::after {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+/* 26.1218 dot 页面：四层嵌套 .messaging-root / .thread-pane 实底、顶/底渐变、
+   顶部 Dot 头像标签底，以及助手气泡（保留用户蓝色 .self 气泡）。 */
+html.codex-background-active main[data-app-shell-main-surface] :is(.messaging-root, .thread-pane),
+html.codex-background-active main[data-app-shell-main-surface] :is([class*="overlappingThreadFade-"], [class~="bg-[image:var(--app-shell-content-fade)]"], [class*="background-"][class*="combined-"], [class~="pointer-events-none"][class~="from-surface"][class~="via-surface"]) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+html.codex-background-active main[data-app-shell-main-surface] span[class~="pointer-events-none"][class~="absolute"][class~="-z-10"][class~="bg-surface"],
+html.codex-background-active main[data-app-shell-main-surface] article.message-row:not(.self) .message-bubble {
   background-color: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-menu-opacity) * 100%), transparent) !important;
   box-shadow: none !important;
 }
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) [class~="bg-surface-elevated"][class~="shadow-card"] [class~="bg-surface-tertiary"] {
+/* 26.1218 资料空间模板预览卡片舞台：保留内部微缩文档/幻灯片预览，外层暗底跟菜单透明度。 */
+html.codex-background-active main[data-app-shell-main-surface] span[data-space-preview-stage] {
+  background-color: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-menu-opacity) * 100%), transparent) !important;
+  box-shadow: none !important;
+}
+html.codex-background-active main[data-app-shell-main-surface] span[data-space-preview-stage] [data-slide-stack] {
   background-color: transparent !important;
 }
-/* 审阅右栏顶部的悬浮胶囊 _capsule_* _controlSurface_*：底色写在 background-image 的
-   纯色渐变里（约 96% #363636）并带投影。只有胶囊画底，普通 _controlSurface_ 按钮原生透明。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) [class*="_capsule_"][class*="_controlSurface_"] {
+/* 对话区右下/中下「滚到底部」圆形浮动按钮：保留圆形描边与图标，底色跟菜单透明度。 */
+html.codex-background-active main[data-app-shell-main-surface] button > span[class~="rounded-full"][class~="border-default"][class~="bg-surface"] {
+  background-color: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-menu-opacity) * 100%), transparent) !important;
+  box-shadow: none !important;
+}
+/* 资料库文件卡片是 bg-surface-elevated（约 96% #363636）+ shadow-card，
+   缩略图区再垫一层 bg-surface-tertiary。卡片跟随菜单透明度，保留文件预览本身。 */
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class~="bg-surface-elevated"][class~="shadow-card"] {
+  background-color: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-menu-opacity) * 100%), transparent) !important;
+  box-shadow: none !important;
+}
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class~="bg-surface-elevated"][class~="shadow-card"] [class~="bg-surface-tertiary"] {
+  background-color: transparent !important;
+}
+/* 审阅右栏顶部的悬浮胶囊 _capsule_* _controlSurface_*（26.1218 改名为 capsule-* controlSurface-*）：
+   底色写在 background-image 的纯色渐变里并带投影/毛玻璃。只有胶囊画底，普通控制按钮原生透明。 */
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is([class*="_capsule_"][class*="_controlSurface_"], [class*="capsule-"][class*="controlSurface-"]) {
+  background-color: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-menu-opacity) * 100%), transparent) !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+/* 26.1218 顶栏右侧幽灵控制胶囊 capsule-*[data-control-group]：::before 用渐变铺实底。 */
+html.codex-background-active [data-app-shell-frame="true"] [class*="capsule-"][data-control-group]::before {
   background-color: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-menu-opacity) * 100%), transparent) !important;
   background-image: none !important;
   box-shadow: none !important;
@@ -318,20 +421,24 @@ html.codex-background-active button[class*="size-token-button-composer"] svg[cla
 }
 /* 输入框上方「第 N 步 / 文件已更改」浮层背后的遮罩：只有 from + to-transparent，没有 via。
    旧选择器要求 via-token，会漏掉这条 h-7 渐变，透明度为 0 时看起来就像胶囊小黑底。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) [class*="bg-gradient-to-t"]:is([class*="from-token-main-surface-primary"], [class*="from-surface"]),
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) [class*="bg-linear-to-t"]:is([class*="from-token-main-surface-primary"], [class*="from-surface"]) {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="bg-gradient-to-t"]:is([class*="from-token-main-surface-primary"], [class*="from-surface"]),
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="bg-linear-to-t"]:is([class*="from-token-main-surface-primary"], [class*="from-surface"]) {
   background-color: transparent !important;
   background-image: none !important;
 }
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) [class~="sticky"]:is([class*="bg-token-main-surface-primary"], [class~="bg-surface"]):has(input[type="text"]),
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) [class~="sticky"]:is([class*="bg-token-main-surface-primary"], [class~="bg-surface"]):has(input[type="text"])::after {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) [class~="sticky"]:is([class*="bg-token-main-surface-primary"], [class~="bg-surface"]):has(input[type="text"]),
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(.app-shell-main-content-viewport, [class*="MainContentViewport"]) [class~="sticky"]:is([class*="bg-token-main-surface-primary"], [class~="bg-surface"]):has(input[type="text"])::after {
   background-color: transparent !important;
   background-image: none !important;
 }
 
 /* 窗口级应用菜单栏：独立于主内容 main，原生依赖下层不透明底色，
    需要单独给表面色打底，否则背景图会从这条全宽栏里直接透出来 */
-html.codex-background-active :is([class~="app-header-tint"][class*="application-menu-top-bar"], [class*="ApplicationMenuTopBar"]) {
+html.codex-background-active :is(
+  [class~="app-header-tint"][class*="application-menu-top-bar"],
+  [class*="ApplicationMenuTopBar"],
+  [data-app-shell-frame="true"] [class*="h-(--app-shell-application-menu-height)"]
+) {
   background: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-surface-opacity) * 100%), transparent) !important;
   backdrop-filter: none !important;
 }
@@ -363,14 +470,14 @@ html.codex-background-active [class~="bg-surface-elevated-secondary/90"] [class~
 
 /* 首页推荐横幅（例如“启用快速模式”）是独立于输入栏的原生卡片。
    让卡片跟随菜单/右侧面板不透明度，避免固定实底悬在透明首页上。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) .home-banners > aside:is([class*="bg-token-main-surface-primary"], [class~="bg-surface"]) {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) .home-banners > aside:is([class*="bg-token-main-surface-primary"], [class~="bg-surface"]) {
   background-color: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-menu-opacity) * 100%), transparent) !important;
   backdrop-filter: none !important;
   box-shadow: none !important;
 }
 /* 26.810+ 首页四个推荐卡片：button.rounded-2xl.bg-surface + shadow-md-strong。
    只打在带 home-icon 的主区，避免误伤其它 rounded-2xl 按钮。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) [role="main"]:has([data-testid="home-icon"]) button[class~="rounded-2xl"][class~="bg-surface"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [role="main"]:has([data-testid="home-icon"]) button[class~="rounded-2xl"][class~="bg-surface"] {
   background-color: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-menu-opacity) * 100%), transparent) !important;
   backdrop-filter: none !important;
   box-shadow: none !important;
@@ -379,18 +486,25 @@ html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"
 /* 任务页右侧辅助栏的内容会在任务/浏览器/终端间切换，不能依赖内部按钮识别。
    新版 Codex 使用 ltr:ms-auto/rtl:me-auto，旧版使用 ml-auto；z-[41] 是两版
    共同的稳定锚点。使用右侧 aside 统一打底，并清掉内容页自带的 main-surface 实底。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) aside[class*="z-[41]"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) aside[class*="z-[41]"]:not(:has([id^="terminal-panel-"])) {
   background-color: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-menu-opacity) * 100%), transparent) !important;
   backdrop-filter: none !important;
   box-shadow: none !important;
 }
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) aside[class*="z-[41]"] [class*="bg-token-main-surface-primary"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) aside[class*="z-[41]"]:has([id^="terminal-panel-"]),
+html.codex-background-active main[data-app-shell-main-surface] aside[class*="z-[41]"] [data-app-shell-tabs="true"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(aside[class*="z-[41]"], [data-app-shell-tabs="true"]) [class*="bg-token-main-surface-primary"] {
   background-color: transparent !important;
   background-image: none !important;
 }
 /* 用户附件/图像预览的 tabpanel 内容壳使用 bg-token-bg-primary，和右侧
    普通面板的 main-surface token 不同；保留图片本身，只清掉包围画布的实底。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) aside[class*="z-[41]"] [role="tabpanel"] > [class*="bg-token-bg-primary"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(aside[class*="z-[41]"], [data-app-shell-tabs="true"]) [role="tabpanel"] > [class*="bg-token-bg-primary"] {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
@@ -400,22 +514,22 @@ html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"
 /* 审查页“差异较大，每次仅显示一个文件”提示卡的实际底色改为
    bg-primary-soft（通常为 rgba(..., .96)），不属于右栏外壳 token。
    仅定位审查侧栏中 absolute/inset/-z-10 的这层背景，避免影响普通卡片。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) aside[class*="z-[41]"] :is(div, section)[class~="absolute"][class~="inset-0"][class~="-z-10"][class~="bg-primary-soft"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(aside[class*="z-[41]"], [data-app-shell-tabs="true"]) :is(div, section)[class~="absolute"][class~="inset-0"][class~="-z-10"][class~="bg-primary-soft"] {
   background: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-menu-opacity) * 100%), transparent) !important;
   background-color: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-menu-opacity) * 100%), transparent) !important;
   background-image: none !important;
   box-shadow: none !important;
 }
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) aside[class*="z-[41]"] .codex-review-diff-card,
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) aside[class*="z-[41]"] diffs-container,
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) aside[class*="z-[41]"] file-tree-container {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(aside[class*="z-[41]"], [data-app-shell-tabs="true"]) .codex-review-diff-card,
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(aside[class*="z-[41]"], [data-app-shell-tabs="true"]) diffs-container,
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(aside[class*="z-[41]"], [data-app-shell-tabs="true"]) file-tree-container {
   background-color: transparent !important;
   background-image: none !important;
   --color-token-main-surface-primary: transparent !important;
 }
 /* diffs-container 渲染真实 [data-diff] 前，会先在 Shadow :host 写入 #111111。
    把所有底色变量直接固定在宿主上，让占位、虚拟滚动和正式内容从首帧起就继承透明值。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) aside[class*="z-[41]"] diffs-container {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(aside[class*="z-[41]"], [data-app-shell-tabs="true"]) diffs-container {
   --codex-diffs-surface: transparent !important;
   --codex-diffs-context-surface: transparent !important;
   --codex-diffs-separator-surface: transparent !important;
@@ -430,8 +544,8 @@ html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"
   --codex-diffs-addition-number: color-mix(in srgb, var(--diffs-addition-base, #40c977) 20%, transparent) !important;
   --codex-diffs-deletion-number: color-mix(in srgb, var(--diffs-deletion-base, #fa423e) 20%, transparent) !important;
 }
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) aside[class*="z-[41]"] .codex-review-diff-card > [class~="sticky"][class~="backdrop-blur-sm"],
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) aside[class*="z-[41]"] [class~="sticky"][class*="backdrop-blur-sm"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) aside[class*="z-[41]"] .codex-review-diff-card > [class~="sticky"][class~="backdrop-blur-sm"],
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) aside[class*="z-[41]"] [class~="sticky"][class*="backdrop-blur-sm"] {
   background-color: transparent !important;
   background-image: none !important;
   backdrop-filter: none !important;
@@ -441,13 +555,13 @@ html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"
 /* 26.727+ 的 diff 文件壳移到 light DOM，类名是 group/file-diff；其自身仍保留
    #181818，而 diffs-container 的 Shadow CSS 只覆盖内部节点。清掉文件壳和 sticky
    标题，保留新增/删除行在 Shadow DOM 中的低强度语义色。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) aside[class*="z-[41]"] [class*="group/file-diff"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(aside[class*="z-[41]"], [data-app-shell-tabs="true"]) [class*="group/file-diff"] {
   background-color: transparent !important;
   background-image: none !important;
   box-shadow: none !important;
   --codex-diffs-surface-override: transparent !important;
 }
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"]) aside[class*="z-[41]"] [class*="group/diff-header"] {
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(aside[class*="z-[41]"], [data-app-shell-tabs="true"]) [class*="group/diff-header"] {
   background-color: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-menu-opacity) * 100%), transparent) !important;
   background-image: none !important;
 }
@@ -780,8 +894,8 @@ export function buildRendererPayload(input: PayloadInput) {
       // 审阅 diff 和文件树使用 Shadow DOM，普通页面 CSS 无法进入其内部。
       // 对每个已挂载的宿主注入同一份轻量样式；定时 install 会覆盖后续新建的宿主。
       document.querySelectorAll(
-        'main:is(.main-surface, [class*="MainContentSurface"]) aside[class*="z-[41]"] diffs-container,' +
-        'main:is(.main-surface, [class*="MainContentSurface"]) aside[class*="z-[41]"] file-tree-container'
+        'main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(aside[class*="z-[41]"], [data-app-shell-tabs="true"]) diffs-container,' +
+        'main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(aside[class*="z-[41]"], [data-app-shell-tabs="true"]) file-tree-container'
       ).forEach((host) => {
         installReviewShadowStyle(host);
       });
@@ -835,10 +949,19 @@ export function buildRendererPayload(input: PayloadInput) {
       setProp("--cbg-media-url", 'url("' + String(blobUrl).replace(/["\\\n\r]/g, "") + '")');
 
       // 登录页无 home-icon，但视觉上更接近落地页；按首页强度控制，避免落到任务页强度 0。
-      const login = Boolean(document.querySelector(
+      // 26.1218 会把已切换走的首页保留在隐藏的 DOM 中，因此需要确认命中节点当前可见。
+      const isVisible = (element) => {
+        if (!element) return false;
+        if (element.closest('[data-app-shell-active-page="false"], [hidden]')) return false;
+        const rect = element.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+      };
+      const login = isVisible(document.querySelector(
         '#root div.fixed.inset-0 > div[class~="flex"][class~="h-full"][class~="w-full"][class~="items-center"][class~="justify-center"][class~="bg-token-main-surface-primary"]'
       ));
-      const home = login || Boolean(document.querySelector('[role="main"]:has([data-testid="home-icon"])'));
+      const home = login || Array.from(document.querySelectorAll(
+        '[role="main"]:has([data-testid="home-icon"]), main[data-app-shell-main-surface] [class*="home-composer-layout"], main[data-app-shell-main-surface] [class*="HomeComposer"]'
+      )).some(isVisible);
       setClass("codex-background-home", home);
       setClass("codex-background-task", !home);
       return true;
@@ -882,7 +1005,7 @@ export function buildRendererPayload(input: PayloadInput) {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ["class", "data-theme", "data-appearance"],
+        attributeFilter: ["class", "data-theme", "data-appearance", "data-app-shell-active-page", "hidden"],
       });
       timer = setInterval(install, 4000);
       state.observer = observer;

@@ -144,8 +144,9 @@ fn is_main_codex_target_url(value: &str) -> bool {
     if url.scheme() != "app" || url.host_str() != Some("-") || url.path() != "/index.html" {
         return false;
     }
-    !url.query_pairs()
-        .any(|(name, value)| name == "initialRoute" && value == "/avatar-overlay")
+    !url.query_pairs().any(|(name, value)| {
+        name == "initialRoute" && matches!(value.as_ref(), "/avatar-overlay" | "/spotlight")
+    })
 }
 
 fn list_targets(port: u16, browser_id: &str) -> Result<Vec<CdpTarget>, String> {
@@ -687,10 +688,16 @@ mod tests {
     fn injects_main_codex_page_but_not_avatar_overlay() {
         assert!(is_main_codex_target_url("app://-/index.html"));
         assert!(is_main_codex_target_url(
+            "app://-/index.html?restoreLastRoute=1"
+        ));
+        assert!(is_main_codex_target_url(
             "app://-/index.html?initialRoute=%2Fthread%2Fexample"
         ));
         assert!(!is_main_codex_target_url(
             "app://-/index.html?initialRoute=%2Favatar-overlay"
+        ));
+        assert!(!is_main_codex_target_url(
+            "app://-/index.html?initialRoute=%2Fspotlight"
         ));
         assert!(!is_main_codex_target_url("http://localhost:3000/"));
     }
