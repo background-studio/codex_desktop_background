@@ -194,6 +194,11 @@ mod tests {
         assert!(payload.script.contains("ComposerSurface-"));
         assert!(payload.script.contains("data-app-shell-main-pane"));
         assert!(payload.script.contains("messaging-root"));
+        assert!(payload.script.contains("composer-disclaimer"));
+        assert!(payload.script.contains("reply-chain-backdrop"));
+        assert!(payload.script.contains("data-dot-sidebar"));
+        assert!(payload.script.contains("videoSurface-"));
+        assert!(payload.script.contains("data-app-shell-page-surface"));
         assert!(payload.script.contains("data-space-preview-stage"));
         assert!(payload.script.contains("shiftWithTranscript-"));
         assert!(payload.script.contains("data-app-shell-active-page"));

@@ -85,8 +85,10 @@ html.codex-background-task.codex-background-task-disabled { --cbg-route-intensit
 /* 26.924 起左栏 aside 同时装着图标导航栏和 .sidebar-navigation 面板：原生图标栏透明，
    只有面板铺约 65% 深灰。侧栏透明度只给面板打底，不把图标栏一起染色。
    26.1218 起整个应用外壳迁到 [data-app-shell-frame="true"]（原生铺 50% 暗色线性渐变），
-   左侧栏改为 #app-shell-sidebar。清掉外框渐变，由侧栏单独按 --cbg-sidebar-opacity 打底。 */
-html.codex-background-active [data-app-shell-frame="true"] {
+   非应用菜单栏模式下 [data-app-shell-page-surface="true"] 也会铺 80% 暗色底；
+   左侧栏改为 #app-shell-sidebar。清掉外框渐变与页面底，由侧栏单独按 --cbg-sidebar-opacity 打底。 */
+html.codex-background-active [data-app-shell-frame="true"],
+html.codex-background-active [data-app-shell-page-surface="true"] {
   background-color: transparent !important;
   background-image: none !important;
 }
@@ -148,19 +150,24 @@ html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"
 
 /* 26.1218+ 主区不再嵌套 MainContentViewport，而是直接由 main[data-app-shell-main-surface]
    承载主内容实底，因此由它单层应用内容区不透明度。
-   右侧分栏（aside[data-app-shell-focus-area="right-panel"]）打开时，main 改为透明，
-   改由顶栏 titlebar、左栏 [data-app-shell-main-pane="true"] 和右栏各自单层打底，
-   避免右栏/终端在非 0 透明度下与 main 双层叠加变暗。 */
+   右侧分栏（aside[data-app-shell-focus-area="right-panel"]）打开时（线程页挂在
+   [data-app-shell-active-page="true"] 下，dot 等页直接挂在 main > div 下），
+   main 改为透明，改由顶栏 titlebar、左栏 [data-app-shell-main-pane="true"] 和右栏各自单层打底，
+   避免右栏/终端/dot 浏览器在非 0 透明度下与 main 双层叠加变暗。 */
 html.codex-background-active main[data-app-shell-main-surface] {
   background: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-surface-opacity) * 100%), transparent) !important;
   backdrop-filter: none !important;
   box-shadow: none !important;
+  --reply-focus-dark-canvas: transparent !important;
 }
+html.codex-background-active main[data-app-shell-main-surface]:has(> div > aside[data-app-shell-focus-area="right-panel"]),
 html.codex-background-active main[data-app-shell-main-surface]:has([data-app-shell-active-page="true"] > aside[data-app-shell-focus-area="right-panel"]) {
   background: transparent !important;
   background-color: transparent !important;
 }
-html.codex-background-active [data-app-shell-page-surface="true"]:has(main[data-app-shell-main-surface] [data-app-shell-active-page="true"] > aside[data-app-shell-focus-area="right-panel"]) header[data-app-shell-titlebar="true"],
+html.codex-background-active [data-app-shell-page-surface="true"]:not([data-app-shell-frame="true"]):has(main[data-app-shell-main-surface] > div > aside[data-app-shell-focus-area="right-panel"]) header[data-app-shell-titlebar="true"],
+html.codex-background-active [data-app-shell-page-surface="true"]:not([data-app-shell-frame="true"]):has(main[data-app-shell-main-surface] [data-app-shell-active-page="true"] > aside[data-app-shell-focus-area="right-panel"]) header[data-app-shell-titlebar="true"],
+html.codex-background-active main[data-app-shell-main-surface]:has(> div > aside[data-app-shell-focus-area="right-panel"]) [data-app-shell-main-pane="true"],
 html.codex-background-active main[data-app-shell-main-surface]:has([data-app-shell-active-page="true"] > aside[data-app-shell-focus-area="right-panel"]) [data-app-shell-main-pane="true"] {
   background: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-surface-opacity) * 100%), transparent) !important;
   backdrop-filter: none !important;
@@ -360,12 +367,30 @@ html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"
   background-image: none !important;
 }
 /* 26.1218 dot 页面：四层嵌套 .messaging-root / .thread-pane 实底、顶/底渐变、
-   顶部 Dot 头像标签底，以及助手气泡（保留用户蓝色 .self 气泡）。 */
+   底部免责声明/输入指示/composer-wrap 实色底边、顶部 Dot 头像标签底、回复聚焦遮罩、
+   右侧 dot 浏览器外框（videoSurface/screen/videoShadow）与活动侧栏 [data-dot-sidebar]，
+   以及助手气泡（保留用户蓝色 .self 气泡）。 */
 html.codex-background-active main[data-app-shell-main-surface] :is(.messaging-root, .thread-pane),
+html.codex-background-active main[data-app-shell-main-surface] .messaging-root :is(.composer-disclaimer, .conversation-footer .typing-indicator),
+html.codex-background-active main[data-app-shell-main-surface] .messaging-root .reply-chain-focus-panel > .reply-chain-backdrop::before,
 html.codex-background-active main[data-app-shell-main-surface] :is([class*="overlappingThreadFade-"], [class~="bg-[image:var(--app-shell-content-fade)]"], [class*="background-"][class*="combined-"], [class~="pointer-events-none"][class~="from-surface"][class~="via-surface"]) {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
+}
+html.codex-background-active main[data-app-shell-main-surface] .messaging-root .composer-wrap {
+  border-bottom-color: transparent !important;
+}
+html.codex-background-active main[data-app-shell-main-surface] .messaging-root .reply-chain-focus-panel > .reply-chain-backdrop {
+  background: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-menu-opacity) * 100%), transparent) !important;
+  backdrop-filter: none !important;
+}
+html.codex-background-active main[data-app-shell-main-surface] aside[data-app-shell-focus-area="right-panel"] :is([data-dot-sidebar], [class*="videoSurface-"], [class*="screen-"], [class*="videoShadow-"]) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  --app-shell-panel-background: transparent !important;
 }
 html.codex-background-active main[data-app-shell-main-surface] span[class~="pointer-events-none"][class~="absolute"][class~="-z-10"][class~="bg-surface"],
 html.codex-background-active main[data-app-shell-main-surface] article.message-row:not(.self) .message-bubble {
