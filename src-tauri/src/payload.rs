@@ -202,6 +202,9 @@ mod tests {
         assert!(generated::BACKGROUND_CSS.contains(r#"[class~="icon-xs"][class~="rounded-2xs"]"#));
         assert!(generated::BACKGROUND_CSS
             .contains(r#"[class*="activity-header"] :is(span, div, svg, img)"#));
+        assert!(generated::BACKGROUND_CSS.contains(r#"[data-code-block="true"]"#));
+        assert!(generated::BACKGROUND_CSS.contains(r#"[class*="CodeSurface-"]"#));
+        assert!(generated::BACKGROUND_CSS.contains(r#"[data-visualization-thread-frame] webview"#));
         assert!(payload.script.contains("data-space-preview-stage"));
         assert!(payload.script.contains("shiftWithTranscript-"));
         assert!(payload.script.contains("data-app-shell-active-page"));

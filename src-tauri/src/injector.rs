@@ -33,6 +33,132 @@ const REMOVE_RENDERER_PAYLOAD: &str = r#"(() => {
   return true;
 })()"#;
 
+const WEBVIEW_TRANSPARENCY_REVISION: &str = "codex-inline-visualization-transparent-v1";
+
+const WEBVIEW_TRANSPARENCY_PAYLOAD: &str = r#"(() => {
+  const STATE = "__CODEX_BACKGROUND_WEBVIEW_STUDIO__";
+  const STYLE_ID = "codex-background-webview-style";
+  const REVISION = "codex-inline-visualization-transparent-v1";
+  const CSS = ":root, html, body { --background: transparent !important; --color-background-primary: transparent !important; background: transparent !important; background-color: transparent !important; background-image: none !important; }";
+  const previous = window[STATE];
+  if (previous?.revision === REVISION && typeof previous.apply === "function") {
+    previous.apply();
+    return { installed: true, revision: REVISION };
+  }
+  previous?.cleanup?.();
+
+  let scheduled = null;
+  const docObservers = new Map();
+  const iframeListeners = new Map();
+
+  const applyDoc = (doc) => {
+    if (!doc || !doc.documentElement) return;
+    const host = doc.head || doc.documentElement;
+    let style = doc.getElementById(STYLE_ID);
+    if (style && style.parentNode === host && host.lastElementChild === style && style.textContent === CSS) {
+      return;
+    }
+    if (!style) {
+      style = doc.createElement("style");
+      style.id = STYLE_ID;
+    }
+    if (style.textContent !== CSS) style.textContent = CSS;
+    host.appendChild(style);
+  };
+
+  const observeDoc = (doc) => {
+    if (!doc || !doc.documentElement || docObservers.has(doc)) return;
+    try {
+      const obs = new MutationObserver(scheduleApply);
+      obs.observe(doc.documentElement, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["style", "class"],
+      });
+      docObservers.set(doc, obs);
+    } catch {}
+  };
+
+  const apply = () => {
+    applyDoc(document);
+    observeDoc(document);
+    for (const [doc, obs] of [...docObservers.entries()]) {
+      if (doc !== document && (!doc.defaultView || doc.defaultView.closed)) {
+        obs.disconnect();
+        docObservers.delete(doc);
+      }
+    }
+    const iframes = document.querySelectorAll("iframe");
+    for (const iframe of iframes) {
+      if (!iframeListeners.has(iframe)) {
+        const onLoad = () => scheduleApply();
+        iframe.addEventListener("load", onLoad);
+        iframeListeners.set(iframe, onLoad);
+      }
+      try {
+        const innerDoc = iframe.contentDocument;
+        if (innerDoc && innerDoc.documentElement) {
+          applyDoc(innerDoc);
+          observeDoc(innerDoc);
+        }
+      } catch {}
+    }
+  };
+
+  const scheduleApply = () => {
+    if (scheduled) return;
+    scheduled = requestAnimationFrame(() => {
+      scheduled = null;
+      apply();
+    });
+  };
+
+  const cleanup = () => {
+    if (scheduled) {
+      cancelAnimationFrame(scheduled);
+      scheduled = null;
+    }
+    for (const obs of docObservers.values()) obs.disconnect();
+    docObservers.clear();
+    for (const [iframe, onLoad] of iframeListeners.entries()) {
+      iframe.removeEventListener("load", onLoad);
+    }
+    iframeListeners.clear();
+    document.getElementById(STYLE_ID)?.remove();
+    document.querySelectorAll("iframe").forEach((iframe) => {
+      try {
+        iframe.contentDocument?.getElementById(STYLE_ID)?.remove();
+      } catch {}
+    });
+    if (window[STATE]?.cleanup === cleanup) delete window[STATE];
+    return true;
+  };
+
+  window[STATE] = { revision: REVISION, apply, cleanup };
+  apply();
+  return { installed: true, revision: REVISION };
+})()"#;
+
+const REMOVE_WEBVIEW_TRANSPARENCY_PAYLOAD: &str = r#"(() => {
+  const state = window.__CODEX_BACKGROUND_WEBVIEW_STUDIO__;
+  if (state?.cleanup) return state.cleanup();
+  document.getElementById("codex-background-webview-style")?.remove();
+  document.querySelectorAll("iframe").forEach((iframe) => {
+    try {
+      iframe.contentDocument?.getElementById("codex-background-webview-style")?.remove();
+    } catch {}
+  });
+  delete window.__CODEX_BACKGROUND_WEBVIEW_STUDIO__;
+  return true;
+})()"#;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TargetKind {
+    MainPage,
+    InlineVisualizationWebview,
+}
+
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CdpTarget {
@@ -149,24 +275,59 @@ fn is_main_codex_target_url(value: &str) -> bool {
     })
 }
 
-fn list_targets(port: u16, browser_id: &str) -> Result<Vec<CdpTarget>, String> {
+fn is_inline_visualization_webview_url(value: &str) -> bool {
+    let Ok(url) = Url::parse(value) else {
+        return false;
+    };
+    if url.scheme() != "codex-sandbox" {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let Some(prefix) = host.strip_suffix(".web-sandbox.oaiusercontent.com") else {
+        return false;
+    };
+    let Some(suffix) = prefix.strip_prefix("codex-inline-visualization-") else {
+        return false;
+    };
+    !suffix.is_empty()
+        && suffix
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '-')
+}
+
+fn classify_target(target: &CdpTarget) -> Option<TargetKind> {
+    if target.target_type == "page" && is_main_codex_target_url(&target.url) {
+        Some(TargetKind::MainPage)
+    } else if target.target_type == "webview" && is_inline_visualization_webview_url(&target.url) {
+        Some(TargetKind::InlineVisualizationWebview)
+    } else {
+        None
+    }
+}
+
+fn list_targets(port: u16, browser_id: &str) -> Result<Vec<(CdpTarget, TargetKind)>, String> {
     if read_browser_identity(port)? != browser_id {
         return Err("CDP 浏览器身份已变化，拒绝继续注入。".to_string());
     }
     let targets: Vec<CdpTarget> = fetch_json(port, "/json/list")?;
     Ok(targets
         .into_iter()
-        .filter(|target| {
-            target.target_type == "page"
-                && is_main_codex_target_url(&target.url)
-                && valid_id(&target.id)
-                && validate_websocket_url(
+        .filter_map(|target| {
+            let kind = classify_target(&target)?;
+            if !valid_id(&target.id)
+                || validate_websocket_url(
                     &target.web_socket_debugger_url,
                     port,
                     "page",
                     Some(&target.id),
                 )
-                .is_ok()
+                .is_err()
+            {
+                return None;
+            }
+            Some((target, kind))
         })
         .collect())
 }
@@ -393,6 +554,7 @@ impl Drop for CdpSession {
 }
 
 struct ManagedSession {
+    kind: TargetKind,
     session: CdpSession,
     early_script_id: Option<String>,
     revision: Option<String>,
@@ -434,7 +596,11 @@ fn remove_from_session(managed: &mut ManagedSession) {
             json!({ "identifier": identifier }),
         );
     }
-    let _ = managed.session.evaluate(REMOVE_RENDERER_PAYLOAD);
+    let cleanup_script = match managed.kind {
+        TargetKind::MainPage => REMOVE_RENDERER_PAYLOAD,
+        TargetKind::InlineVisualizationWebview => REMOVE_WEBVIEW_TRANSPARENCY_PAYLOAD,
+    };
+    let _ = managed.session.evaluate(cleanup_script);
     managed.revision = None;
 }
 
@@ -448,6 +614,33 @@ const EARLY_TRANSPARENCY_SCRIPT: &str = r#"(() => {
 })()"#;
 
 fn apply_to_session(managed: &mut ManagedSession, payload: &ActivePayload) -> Result<(), String> {
+    if managed.kind == TargetKind::InlineVisualizationWebview {
+        if managed.revision.as_deref() == Some(WEBVIEW_TRANSPARENCY_REVISION) {
+            return Ok(());
+        }
+        if let Some(identifier) = managed.early_script_id.take() {
+            let _ = managed.session.send(
+                "Page.removeScriptToEvaluateOnNewDocument",
+                json!({ "identifier": identifier }),
+            );
+        }
+        managed
+            .session
+            .send("Page.setBypassCSP", json!({ "enabled": true }))?;
+        let early_source =
+            early_payload_for(WEBVIEW_TRANSPARENCY_PAYLOAD, WEBVIEW_TRANSPARENCY_REVISION);
+        let early = managed.session.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            json!({ "source": early_source }),
+        )?;
+        managed.early_script_id = early
+            .get("identifier")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        managed.session.evaluate(WEBVIEW_TRANSPARENCY_PAYLOAD)?;
+        managed.revision = Some(WEBVIEW_TRANSPARENCY_REVISION.to_string());
+        return Ok(());
+    }
     let revision = &payload.revision;
     if managed.revision.as_deref() == Some(revision) {
         return Ok(());
@@ -485,36 +678,47 @@ fn apply_to_session(managed: &mut ManagedSession, payload: &ActivePayload) -> Re
     Ok(())
 }
 
+fn main_target_count(sessions: &HashMap<String, ManagedSession>) -> usize {
+    sessions
+        .values()
+        .filter(|managed| managed.kind == TargetKind::MainPage)
+        .count()
+}
+
 fn sync_inner(inner: &Arc<Mutex<InjectorInner>>, target_count: &AtomicUsize, force: bool) {
     let Ok(mut inner) = inner.lock() else {
         return;
     };
     let Ok(targets) = list_targets(inner.port, &inner.browser_id) else {
-        target_count.store(inner.sessions.len(), Ordering::Relaxed);
+        target_count.store(main_target_count(&inner.sessions), Ordering::Relaxed);
         return;
     };
     let target_ids = targets
         .iter()
-        .map(|target| target.id.as_str())
+        .map(|(target, _)| target.id.as_str())
         .collect::<HashSet<_>>();
     inner
         .sessions
         .retain(|id, managed| target_ids.contains(id.as_str()) && !managed.session.is_closed());
-    for target in targets {
+    for (target, kind) in targets {
         if inner.sessions.contains_key(&target.id) {
             continue;
         }
         let Ok(session) = CdpSession::open(&target, inner.port) else {
             continue;
         };
-        let probe = session
-            .evaluate(
+        let probe_script = match kind {
+            TargetKind::MainPage => {
                 r#"Boolean(
                   document.querySelector("main.main-surface") ||
                   document.querySelector("aside.app-shell-left-panel") ||
                   document.documentElement
-                )"#,
-            )
+                )"#
+            }
+            TargetKind::InlineVisualizationWebview => "Boolean(document.documentElement)",
+        };
+        let probe = session
+            .evaluate(probe_script)
             .ok()
             .and_then(|value| value.as_bool())
             .unwrap_or(false);
@@ -522,6 +726,7 @@ fn sync_inner(inner: &Arc<Mutex<InjectorInner>>, target_count: &AtomicUsize, for
             inner.sessions.insert(
                 target.id,
                 ManagedSession {
+                    kind,
                     session,
                     early_script_id: None,
                     revision: None,
@@ -533,14 +738,14 @@ fn sync_inner(inner: &Arc<Mutex<InjectorInner>>, target_count: &AtomicUsize, for
         let payload = inner.payload.clone();
         if let Some(payload) = payload {
             for managed in inner.sessions.values_mut() {
-                if force {
+                if force && managed.kind == TargetKind::MainPage {
                     managed.revision = None;
                 }
                 let _ = apply_to_session(managed, &payload);
             }
         }
     }
-    target_count.store(inner.sessions.len(), Ordering::Relaxed);
+    target_count.store(main_target_count(&inner.sessions), Ordering::Relaxed);
 }
 
 pub struct InjectorEngine {
@@ -703,6 +908,35 @@ mod tests {
     }
 
     #[test]
+    fn whitelists_only_codex_inline_visualization_webviews() {
+        assert!(is_inline_visualization_webview_url(
+            "codex-sandbox://codex-inline-visualization-dc3ba4ba17a86b64.web-sandbox.oaiusercontent.com/?app=skybridge&backgroundMode=transparent#sandboxId=visualization-1"
+        ));
+        for rejected in [
+            "https://codex-inline-visualization-dc3ba4ba17a86b64.web-sandbox.oaiusercontent.com/",
+            "codex-sandbox://codex-inline-visualization-.web-sandbox.oaiusercontent.com/",
+            "codex-sandbox://other-widget-1234.web-sandbox.oaiusercontent.com/",
+            "codex-sandbox://codex-inline-visualization-1234.evil.example.com/",
+            "app://-/index.html",
+        ] {
+            assert!(
+                !is_inline_visualization_webview_url(rejected),
+                "unexpectedly accepted {rejected}"
+            );
+        }
+    }
+
+    #[test]
+    fn webview_transparency_payload_is_lightweight_and_reversible() {
+        assert!(WEBVIEW_TRANSPARENCY_PAYLOAD.contains("--color-background-primary"));
+        assert!(WEBVIEW_TRANSPARENCY_PAYLOAD.contains("contentDocument"));
+        assert!(WEBVIEW_TRANSPARENCY_PAYLOAD.contains("MutationObserver"));
+        assert!(!WEBVIEW_TRANSPARENCY_PAYLOAD.contains("codex-background-layer"));
+        assert!(REMOVE_WEBVIEW_TRANSPARENCY_PAYLOAD.contains("codex-background-webview-style"));
+        assert!(REMOVE_WEBVIEW_TRANSPARENCY_PAYLOAD.contains("cleanup"));
+    }
+
+    #[test]
     fn early_payload_contains_revision_and_cleanup_is_reversible() {
         let payload = early_payload_for("window.test = true", "revision-1");
         assert!(payload.contains("revision-1"));
@@ -736,10 +970,10 @@ mod tests {
     #[ignore = "requires a live Codex CDP endpoint on port 9335"]
     fn connects_to_live_codex_page_session() {
         let identity = read_browser_identity(9335).expect("read live browser identity");
-        let target = list_targets(9335, &identity)
+        let (target, _) = list_targets(9335, &identity)
             .expect("list live targets")
             .into_iter()
-            .next()
+            .find(|(_, kind)| *kind == TargetKind::MainPage)
             .expect("at least one Codex page target");
         let session = CdpSession::open(&target, 9335).expect("open CDP page session");
         assert_eq!(

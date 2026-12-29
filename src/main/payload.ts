@@ -326,12 +326,31 @@ html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"
   box-shadow: none !important;
 }
 /* 对话代码块的 sticky 标题在新版改为 CSS Module _StickyActionBar_*，
-   它不再带旧的 bg-token-main-surface-primary，透明度为 0 时会留下黑色横条。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="StickyActionBar"] {
+   它不再带旧的 bg-token-main-surface-primary，透明度为 0 时会留下黑色横条。
+   26.1218 对话代码块容器本身（data-code-block="true" / CodeSurface-* / CodeBlock-*）
+   使用 var(--color-surface) + 白色半透明线性渐变铺实底；外层统一跟随菜单透明度单层打底并
+   去掉渐变，内部 StickyActionBar / CopyButtonContainer 与嵌套壳保持透明，避免双层叠加。 */
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is([data-code-block="true"], [class*="CodeSurface-"], [class*="CodeBlock-"]) {
+  background-color: color-mix(in srgb, var(--cbg-surface-color, #f6f7f7) calc(var(--cbg-menu-opacity) * 100%), transparent) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="StickyActionBar"],
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="StickyActionBar"]::before,
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is([data-code-block="true"], [class*="CodeSurface-"], [class*="CodeBlock-"]) :is([class*="CodeSurface-"], [class*="CodeBlock-"], [class*="CopyButtonContainer-"]) {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
   backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+/* 26.1218 对话内联交互可视化 <webview>：客体页面支持 alpha 合成，由主区统一承载表面
+   透明度，宿主 <webview> 清透明并与客体透明注入配合，避免在透明对话中嵌出黑色矩形块或
+   非 0 透明度下双层变暗。 */
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is([data-visualization-thread-frame] webview, webview[class~="bg-surface"]) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
   box-shadow: none !important;
 }
 /* 新版文件变更行的图标壳改名为 bg-surface-secondary/92；保留图标和交互，
