@@ -199,6 +199,9 @@ mod tests {
         assert!(payload.script.contains("data-dot-sidebar"));
         assert!(payload.script.contains("videoSurface-"));
         assert!(payload.script.contains("data-app-shell-page-surface"));
+        assert!(generated::BACKGROUND_CSS.contains(r#"[class~="icon-xs"][class~="rounded-2xs"]"#));
+        assert!(generated::BACKGROUND_CSS
+            .contains(r#"[class*="activity-header"] :is(span, div, svg, img)"#));
         assert!(payload.script.contains("data-space-preview-stage"));
         assert!(payload.script.contains("shiftWithTranscript-"));
         assert!(payload.script.contains("data-app-shell-active-page"));

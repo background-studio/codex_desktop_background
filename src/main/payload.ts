@@ -262,12 +262,16 @@ html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"
   border-color: transparent !important;
   box-shadow: none !important;
 }
-/* 任务时间线工具小图标：原生 svg/img 带 main-surface 实底 #181818。
-   「已使用 xxx」汇总行是 button.activity-header；单独展开的 MCP 行（如 Zhi）是
-   div.group/activity-header，必须一起清，否则只修了汇总行、MCP 仍留小黑框。 */
-html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="activity-header"] :is(svg, img):is([class~="bg-token-main-surface-primary"], [class~="bg-surface"]) {
+/* 任务时间线工具小图标：原生 svg/img 或外层 span/div 壳带 main-surface / bg-surface /
+   bg-surface-secondary/92 实底 #181818。
+   「已使用 xxx」汇总行是 button.activity-header；单独展开的 MCP/集成行（如 Fastsh、Zhi）
+   是 div.group/activity-header，26.1218 起图标外改由 span.icon-xs.rounded-2xs.bg-surface
+   包裹，必须连同 span/div 及同类小图标壳一并清掉，避免在透明背景上留出黑色小方框。 */
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) [class*="activity-header"] :is(span, div, svg, img):is([class~="bg-token-main-surface-primary"], [class~="bg-surface"], [class~="bg-surface-secondary/92"]),
+html.codex-background-active main:is(.main-surface, [class*="MainContentSurface"], [data-app-shell-main-surface]) :is(span, svg, img)[class~="icon-xs"][class~="rounded-2xs"]:is([class~="bg-token-main-surface-primary"], [class~="bg-surface"], [class~="bg-surface-secondary/92"]) {
   background: transparent !important;
   background-color: transparent !important;
+  box-shadow: none !important;
 }
 /* 「已编辑 N 个文件」左侧圆角图标底：bg-token-bg-secondary 约 92% 黑，
    表面透明后会变成明显小黑块。 */
